@@ -1,0 +1,43 @@
+name: Log a 1-1-1 day
+
+on:
+  workflow_dispatch:
+    inputs:
+      leetcode:
+        description: LeetCode problem link
+        required: true
+        type: string
+      codechef:
+        description: CodeChef problem link
+        required: true
+        type: string
+      day:
+        description: Which day (India time)
+        required: true
+        type: choice
+        options: [today, yesterday]
+        default: today
+
+permissions:
+  contents: write
+
+concurrency: log-day
+
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Check Codeforces and add the day
+        env:
+          CODEFORCES_HANDLE: Pranav-Choudhary
+          LEETCODE: ${{ inputs.leetcode }}
+          CODECHEF: ${{ inputs.codechef }}
+          DAY: ${{ inputs.day }}
+        run: |
+          git config user.name "$GITHUB_REPOSITORY_OWNER"
+          git config user.email "$GITHUB_REPOSITORY_OWNER_ID+$GITHUB_REPOSITORY_OWNER@users.noreply.github.com"
+          python3 log_day.py
+          git push
