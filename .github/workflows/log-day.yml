@@ -28,7 +28,10 @@ on:
 permissions:
   contents: write
 
-concurrency: log-day
+# Goals are added one at a time. Without "queue: max", GitHub cancels some when several are sent together.
+concurrency:
+  group: log-day
+  queue: max
 
 jobs:
   log:
@@ -37,7 +40,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
-      - name: Check the goal and add the day
+      - name: Check the goal and add it to the log
         env:
           CODEFORCES_HANDLE: Pranav-Choudhary
           GOAL: ${{ inputs.goal }}

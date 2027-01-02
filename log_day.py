@@ -1,4 +1,4 @@
-"""Add one day to LOG.md when a daily goal is met.
+"""Add a daily goal to LOG.md when it is met.
 
 Codeforces is checked through its public API. Links from other sites come from
 the form and are not checked, because LeetCode and CodeChef ban scraping.
@@ -143,8 +143,8 @@ def main():
         day -= timedelta(days=1)
 
     with open(LOG, encoding="utf-8") as log:
-        if f"| {day} |" in log.read():
-            print(f"::notice::{day} is already in the log, so nothing was added.")
+        if f"| {day} | {goal} |" in log.read():
+            print(f"::notice::{goal} is already in the log for {day}, so nothing was added.")
             return
 
     solved = ", ".join(solved_problems(goal, links, day))
@@ -158,7 +158,7 @@ def main():
         check=True,
         env={**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when},
     )
-    print(f"::notice::Added {day} to the log ({goal}).")
+    print(f"::notice::Added {goal} to the log for {day}.")
 
 
 if __name__ == "__main__":
