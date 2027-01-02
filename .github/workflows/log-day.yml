@@ -1,15 +1,22 @@
-name: Log a 1-1-1 day
+name: Log a day
 
 on:
   workflow_dispatch:
     inputs:
-      leetcode:
-        description: LeetCode problem link
+      goal:
+        description: What did you finish?
         required: true
+        type: choice
+        options:
+          - "1-1-1"
+          - "LeetCode: 2 medium"
+          - "LeetCode: 1 hard"
+          - "Contest: 2 problems"
+      link1:
+        description: "Link 1 (1-1-1: LeetCode. Codeforces contest: leave empty)"
         type: string
-      codechef:
-        description: CodeChef problem link
-        required: true
+      link2:
+        description: "Link 2 (1-1-1: CodeChef. 1 hard or Codeforces contest: leave empty)"
         type: string
       day:
         description: Which day (India time)
@@ -30,11 +37,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
-      - name: Check Codeforces and add the day
+      - name: Check the goal and add the day
         env:
           CODEFORCES_HANDLE: Pranav-Choudhary
-          LEETCODE: ${{ inputs.leetcode }}
-          CODECHEF: ${{ inputs.codechef }}
+          GOAL: ${{ inputs.goal }}
+          LINK1: ${{ inputs.link1 }}
+          LINK2: ${{ inputs.link2 }}
           DAY: ${{ inputs.day }}
         run: |
           git config user.name "$GITHUB_REPOSITORY_OWNER"

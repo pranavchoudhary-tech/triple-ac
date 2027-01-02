@@ -1,7 +1,7 @@
-"""Add one day to LOG.md when LeetCode, Codeforces and CodeChef are all done.
+"""Add one day to LOG.md when a daily goal is met.
 
-The LeetCode and CodeChef links come from the form, because both sites ban
-scraping in their terms. Codeforces is checked through its public API.
+Codeforces is checked through its public API. Links from other sites come from
+the form and are not checked, because LeetCode and CodeChef ban scraping.
 """
 import json
 import os
@@ -12,12 +12,14 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 IST = timezone(timedelta(hours=5, minutes=30))
 LOG = "LOG.md"
 LEETCODE = re.compile(r"(?:https?://)?(?:www\.)?leetcode\.com/(?:contest/[\w-]+/)?problems/([a-z0-9-]+)", re.I)
 CODECHEF = re.compile(r"(?:https?://)?(?:www\.)?codechef\.com/(?:[\w-]+/)*problems/([a-z0-9_]+)", re.I)
+OTHER = re.compile(r"(?:https?://)?(?:www\.)?([\w-]+(?:\.[\w-]+)+)/[^\s|()<>\[\]]+", re.I)
 
 
 def stop(message):
@@ -25,15 +27,25 @@ def stop(message):
     sys.exit(1)
 
 
-def problem_id(pattern, link, example):
-    match = pattern.match(link.strip())
-    if not match:
-        stop(f"Please paste a problem link like {example}")
-    return match.group(1)
+def read_link(box, link):
+    """Return (site, problem name, clean link) for a pasted problem link."""
+    link = link.strip()
+    if match := LEETCODE.match(link):
+        slug = match.group(1).lower()
+        return "LeetCode", slug, f"https://leetcode.com/problems/{slug}/"
+    if match := CODECHEF.match(link):
+        code = match.group(1).upper()
+        return "CodeChef", code, f"https://www.codechef.com/problems/{code}"
+    match = OTHER.fullmatch(link)
+    if not match or match.group(1).lower() in ("leetcode.com", "codechef.com"):
+        stop(f"{box} isn't a problem link. It should look like https://leetcode.com/problems/two-sum/")
+    site = match.group(1).lower()
+    return site, site, link if link.lower().startswith("http") else f"https://{link}"
 
 
-def codeforces_solve(handle, day):
-    """Return the first accepted submission of the day, or None."""
+def codeforces_accepted(day):
+    """Return the day's accepted submissions, oldest first."""
+    handle = os.environ["CODEFORCES_HANDLE"]
     query = urllib.parse.urlencode({"handle": handle, "from": 1, "count": 200})
     request = urllib.request.Request(
         f"https://codeforces.com/api/user.status?{query}",
@@ -53,13 +65,22 @@ def codeforces_solve(handle, day):
         stop(f"Codeforces didn't answer ({reason}). Nothing was added, so try again in a few minutes.")
 
     # During a contest, "OK" on PRETESTS can still fail the final tests.
-    solved = [
+    accepted = [
         s for s in submissions
         if s.get("verdict") == "OK"
         and s.get("testset") != "PRETESTS"
         and datetime.fromtimestamp(s["creationTimeSeconds"], IST).date() == day
     ]
-    return min(solved, key=lambda s: s["creationTimeSeconds"], default=None)
+    return sorted(accepted, key=lambda s: s["creationTimeSeconds"])
+
+
+def codeforces_contest(accepted):
+    """Return the problems from a contest with at least 2 solved in it, or []."""
+    contests = defaultdict(dict)
+    for s in accepted:
+        if s["author"]["participantType"] != "PRACTICE":
+            contests[s["problem"].get("contestId")].setdefault(s["problem"]["index"], s["problem"])
+    return next((list(solved.values()) for solved in contests.values() if len(solved) >= 2), [])
 
 
 def codeforces_cell(problem):
@@ -71,9 +92,50 @@ def codeforces_cell(problem):
     return f"[{name}](https://codeforces.com/{kind}/{contest}/problem/{problem['index']})"
 
 
+def solved_problems(goal, links, day):
+    """Check the goal and return its problems as table text."""
+    sites = [site for site, _, _ in links]
+    cells = [f"[{name}]({link})" for _, name, link in links]
+    final_tests = "Solutions from a live contest count after the final tests."
+
+    if goal == "1-1-1":
+        if sorted(sites) != ["CodeChef", "LeetCode"]:
+            stop("1-1-1 needs one LeetCode link and one CodeChef link.")
+        accepted = codeforces_accepted(day)
+        if not accepted:
+            stop(f"No accepted Codeforces solution found for {day} (India time), so nothing was added. {final_tests}")
+        return cells + [codeforces_cell(accepted[0]["problem"])]
+
+    if goal == "LeetCode: 2 medium":
+        if sites != ["LeetCode", "LeetCode"]:
+            stop("2 medium needs two LeetCode links.")
+        return cells
+
+    if goal == "LeetCode: 1 hard":
+        if sites != ["LeetCode"]:
+            stop("1 hard needs one LeetCode link, with the other box empty.")
+        return cells
+
+    if not links or "codeforces.com" in sites:
+        problems = codeforces_contest(codeforces_accepted(day))
+        if not problems:
+            stop(f"No Codeforces contest with 2 accepted problems found for {day} (India time), so nothing was added. "
+                 f"{final_tests} For a contest on another site, paste both problem links.")
+        return [codeforces_cell(problem) for problem in problems]
+    if len(links) != 2 or sites[0] != sites[1]:
+        stop("A contest needs two problem links from the same contest. For Codeforces, leave both boxes empty.")
+    return cells
+
+
 def main():
-    leetcode = problem_id(LEETCODE, os.environ["LEETCODE"], "https://leetcode.com/problems/two-sum/").lower()
-    codechef = problem_id(CODECHEF, os.environ["CODECHEF"], "https://www.codechef.com/problems/FLOW001").upper()
+    goal = os.environ["GOAL"]
+    links = [
+        read_link(box, os.environ[name])
+        for box, name in (("Link 1", "LINK1"), ("Link 2", "LINK2"))
+        if os.environ[name].strip()
+    ]
+    if len(set(links)) < len(links):
+        stop("Both links are the same problem.")
 
     now = datetime.now(IST)
     day = now.date()
@@ -85,27 +147,18 @@ def main():
             print(f"::notice::{day} is already in the log, so nothing was added.")
             return
 
-    solve = codeforces_solve(os.environ["CODEFORCES_HANDLE"], day)
-    if not solve:
-        stop(f"No accepted Codeforces solution found for {day} (India time), so nothing was added. "
-             "Solutions from a live contest count after the final tests.")
-
+    solved = ", ".join(solved_problems(goal, links, day))
     with open(LOG, "a", encoding="utf-8") as log:
-        log.write(
-            f"| {day} "
-            f"| [{leetcode}](https://leetcode.com/problems/{leetcode}/) "
-            f"| {codeforces_cell(solve['problem'])} "
-            f"| [{codechef}](https://www.codechef.com/problems/{codechef}) |\n"
-        )
+        log.write(f"| {day} | {goal} | {solved} |\n")
 
     # GitHub puts a commit on the day in its timestamp, so keep it inside the day it is for.
     when = min(now, datetime.combine(day, datetime.max.time(), IST)).isoformat(timespec="seconds")
     subprocess.run(
-        ["git", "commit", "--quiet", "--message", f"Log {day}", LOG],
+        ["git", "commit", "--quiet", "--message", f"Log {day} ({goal})", LOG],
         check=True,
         env={**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when},
     )
-    print(f"::notice::Added {day} to the log.")
+    print(f"::notice::Added {day} to the log ({goal}).")
 
 
 if __name__ == "__main__":

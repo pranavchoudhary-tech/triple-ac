@@ -1,4 +1,4 @@
 # Log
 
-| Day | LeetCode | Codeforces | CodeChef |
-| --- | --- | --- | --- |
+| Day | Goal | Solved |
+| --- | --- | --- |
